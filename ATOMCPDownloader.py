@@ -15,11 +15,15 @@ def get_xml(url):
 
 def extract_links(root):
     links = []
+
     for elem in root.iter():
         if elem.tag.endswith("link"):
-            href = elem.attrib.get("href")
-            if href:
+            href = elem.attrib.get("href") or elem.attrib.get("{http://www.w3.org/1999/xlink}href")
+            rel = elem.attrib.get("rel", "")
+
+            if href and rel in ("alternate", "enclosure", ""):
                 links.append(href)
+
     return links
 
 
@@ -34,7 +38,7 @@ def extract_entries_dict(root):
             title = title_elem.text.strip() if title_elem.text else ""
             href = link_elem.attrib.get("href")
 
-            if href and href.endswith(".xml") and "atom_" in href:
+            if href and ("atom" in href.lower()):
                 data[title] = href
 
     return data
@@ -78,10 +82,21 @@ def main():
     for prov_url in province_links:
         try:
             prov_root = get_xml(prov_url)
+            
+            #Division por tipos dada la excepcion en el esquema xml de Alava
+            all_links = extract_links(prov_root)
 
-            zip_links = [l for l in extract_links(prov_root) if l.endswith(".zip")]
+            zip_links = [l for l in all_links if ".zip" in l.lower()]
+            xml_links = [l for l in all_links if ".xml" in l.lower()]
 
-            print(f"  -> {len(zip_links)} municipios")
+            # Catastro Nacional
+            if xml_links and not zip_links:
+                for xml in xml_links:
+                    sub_root = get_xml(xml)
+                    sub_links = extract_links(sub_root)
+                    zip_links.extend([l for l in sub_links if ".zip" in l.lower()])
+
+            print(f"  -> {len(zip_links)} archivos ZIP")
 
             for zip_url in zip_links:
                 download_file(zip_url)
