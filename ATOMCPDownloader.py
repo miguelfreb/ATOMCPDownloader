@@ -8,7 +8,7 @@ OUTPUT_DIR = "catastro_zip"
 os.makedirs(OUTPUT_DIR, exist_ok=True)
 
 def get_xml(url):
-    print(f"Descargando XML: {url}")
+    print(f"Downloading XML: {url}")
     r = requests.get(url)
     r.raise_for_status()
     return ET.fromstring(r.content)
@@ -22,14 +22,32 @@ def extract_links(root):
                 links.append(href)
     return links
 
+
+def extract_entries_dict(root):
+    data = {}
+
+    for entry in root.findall(".//{*}entry"):
+        title_elem = entry.find("{*}title")
+        link_elem = entry.find("{*}link")
+
+        if title_elem is not None and link_elem is not None:
+            title = title_elem.text.strip() if title_elem.text else ""
+            href = link_elem.attrib.get("href")
+
+            if href and href.endswith(".xml") and "atom_" in href:
+                data[title] = href
+
+    return data
+
+
 def download_file(url):
     filename = os.path.join(OUTPUT_DIR, url.split("/")[-1])
     
     if os.path.exists(filename):
-        print(f"Ya existe: {filename}")
+        print(f"Alredy exists: {filename}")
         return
 
-    print(f"Descargando ZIP: {url}")
+    print(f"Downloading ZIP: {url}")
     with requests.get(url, stream=True) as r:
         r.raise_for_status()
         with open(filename, "wb") as f:
@@ -39,10 +57,24 @@ def download_file(url):
 def main():
     root = get_xml(BASE_URL)
 
-    province_links = [l for l in extract_links(root) if l.endswith(".xml")]
-
-    print(f"Provincias encontradas: {len(province_links)}")
-
+    data = extract_entries_dict(root)
+    
+    print(f"0: All Territorial offices")
+    for i, title in enumerate(data.keys()):
+           print(f"{i+1}: {title}")
+    
+    choice = int(input("Choose province: "))
+    
+    province_links =[]
+    if choice != 0:
+        selected_title = list(data.keys())[choice - 1]
+        selected_link = data[selected_title]
+        province_links = [selected_link]
+    else:
+        province_links = [l for l in extract_links(root) if l.endswith(".xml")]
+    
+    print(f"Provincias: {len(province_links)}")
+    
     for prov_url in province_links:
         try:
             prov_root = get_xml(prov_url)
